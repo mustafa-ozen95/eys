@@ -42,7 +42,7 @@ class ConsoleCleanCommand extends Command
          */
         $sinir = (int) config('remote.session.ttl') + 120;
 
-        $oturumlar = ConsoleSession::query()->sessizKalan($sinir)->get();
+        $oturumlar = ConsoleSession::query()->sessizKalan($sinir)->with(['credential.altGrup', 'credential.group'])->get();
 
         $cihazda = 0;
 
@@ -63,7 +63,7 @@ class ConsoleCleanCommand extends Command
 
             $recorder->record(
                 ActivityAction::ConsoleClosed,
-                "Konsol kapandı (bağlantı düştü): {$oturum->label} ({$oturum->protocol->value})",
+                'Konsol kapandı (bağlantı düştü): '.($oturum->credential?->kunye ?? $oturum->label)." ({$oturum->protocol->value})",
                 $oturum->credential,
                 actor: $oturum->user,
             );

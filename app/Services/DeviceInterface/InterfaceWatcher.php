@@ -244,7 +244,7 @@ final class InterfaceWatcher
 
         $this->activity->record(
             ActivityAction::ConsoleOpened,
-            "{$oturum['label']} · ".$this->etiket($oturum).'ne giriş yapıldı',
+            ($credential?->kunye ?? $oturum['label']).' · '.$this->etiket($oturum).'ne giriş yapıldı',
             $credential,
             actor: $user,
         );
@@ -263,7 +263,7 @@ final class InterfaceWatcher
 
         $this->activity->record(
             ActivityAction::ConsoleClosed,
-            "{$oturum['label']} · ".$this->etiket($oturum).'nden çıkış yapıldı',
+            ($credential?->kunye ?? $oturum['label']).' · '.$this->etiket($oturum).'nden çıkış yapıldı',
             $credential,
             actor: $user,
         );

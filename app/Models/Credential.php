@@ -218,6 +218,24 @@ class Credential extends Model
     }
 
     /**
+     * İşlem kaydında kaydın künyesi: "Alt grup - Ad"; alt grup yoksa "Grup - Ad".
+     *
+     * Ad tek başına yetmiyor: birçok kaydın adı "SSH", "iLO" gibi erişim türü
+     * ve kayıtlar ekranında "Konsol açıldı: SSH" hangi makine olduğunu
+     * söylemiyordu.
+     *
+     * @return Attribute<string, never>
+     */
+    protected function kunye(): Attribute
+    {
+        return Attribute::get(function (): string {
+            $ust = $this->altGrup?->name ?? $this->group?->name;
+
+            return blank($ust) ? (string) $this->name : "{$ust} - {$this->name}";
+        });
+    }
+
+    /**
      * Kullanıcının görebildiği kayıtlar.
      *
      * Daraltma GRUP üzerinden yapılır; kayıt seviyesinde ayrı bir izin listesi

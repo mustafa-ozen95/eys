@@ -39,7 +39,7 @@ class RemoteSessionController extends Controller
 
         $this->activity->record(
             ActivityAction::ConsoleOpened,
-            "Konsol açıldı: {$session['label']} ({$session['protocol']})",
+            "Konsol açıldı: {$credential->kunye} ({$session['protocol']})",
             $credential,
             $request->string('reason')->value(),
         );
@@ -105,7 +105,7 @@ class RemoteSessionController extends Controller
         if ($session !== null) {
             $this->activity->record(
                 ActivityAction::ConsoleClosed,
-                "Konsol kapatıldı: {$session['label']} ({$session['protocol']})",
+                'Konsol kapatıldı: '.($session['credential']?->kunye ?? $session['label'])." ({$session['protocol']})",
                 $session['credential'],
             );
         }

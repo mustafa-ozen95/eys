@@ -10,6 +10,7 @@ use App\Models\ConsoleSession;
 use App\Models\Credential;
 use App\Models\CredentialGroup;
 use App\Models\OsUpdateState;
+use App\Models\SubGroup;
 use App\Models\User;
 use App\Services\Authorization\UserPermissionResolver;
 use App\Services\Remote\RemoteSessionStore;
@@ -162,6 +163,41 @@ final class ConsoleTraceTest extends TestCase
     }
 
     /** @return array{0: User, 1: Credential} */
+    /**
+     * Kayıtlar ekranı makineyi söyler: "Konsol açıldı: SSH (ssh)" hangi
+     * makine olduğunu anlatmıyordu; birçok kaydın adı erişim türü.
+     */
+    public function test_konsol_kaydi_alt_grup_ve_adi_soyler(): void
+    {
+        [$user, $credential] = $this->hazirla();
+        $alt = SubGroup::factory()->create(['credential_group_id' => $credential->credential_group_id, 'name' => 'NS1']);
+        $credential->update(['name' => 'SSH', 'alt_grup_id' => $alt->id]);
+
+        $jeton = $this->ac($user, $credential);
+        $this->actingAs($user)->postJson(route('ajax.remote.disconnect'), ['token' => $jeton])->assertOk();
+
+        $this->assertDatabaseHas('activity_logs', ['action' => 'console_opened', 'summary' => 'Konsol açıldı: NS1 - SSH (ssh)']);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'console_closed', 'summary' => 'Konsol kapatıldı: NS1 - SSH (ssh)']);
+
+        $dusen = $this->ac($user, $credential);
+        ConsoleSession::query()->where('token', $dusen)->update(['last_seen_at' => now()->subMinutes(30)]);
+        $this->artisan('console:prune')->assertSuccessful();
+
+        $this->assertDatabaseHas('activity_logs', ['action' => 'console_closed', 'summary' => 'Konsol kapandı (bağlantı düştü): NS1 - SSH (ssh)']);
+    }
+
+    /** Alt grubu olmayan kayıtta grubun adı söylenir. */
+    public function test_alt_grubu_olmayan_kayitta_grup_adi_soylenir(): void
+    {
+        [$user, $credential] = $this->hazirla();
+        $credential->group->update(['name' => 'Sunucular']);
+        $credential->update(['name' => 'SSH']);
+
+        $this->ac($user, $credential);
+
+        $this->assertDatabaseHas('activity_logs', ['action' => 'console_opened', 'summary' => 'Konsol açıldı: Sunucular - SSH (ssh)']);
+    }
+
     private function hazirla(): array
     {
         $user = User::factory()->create(['status' => UserStatus::Active]);

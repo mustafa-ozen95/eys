@@ -10,6 +10,7 @@ use App\Models\Credential;
 use App\Models\OsUpdateState;
 use App\Models\User;
 use App\Services\ActivityRecorder;
+use App\Services\Rotation\ConnectionLostException;
 use App\Services\Rotation\RotationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -126,7 +127,8 @@ class OsUpdater
             /*
              * Kurulumdan sonra bekleyen sayılar tazelenir — BAŞARISIZ olsa da:
              *  - hatayla bitti (kod var): paketlerin bir kısmı kurulmuş olabilir, hemen denetlenir;
-             *  - sonuç okunamadı (süre doldu): kurulum makinede oturumdan bağımsız sürüyor
+             *  - sonuç okunamadı (süre doldu ya da bağlantı kurulum sürerken koptu):
+             *    kurulum makinede oturumdan bağımsız sürüyor
              *    olabilir (bkz. OsUpdateScripts::kurulum); şimdi denetlemek apt/dnf kilidine
              *    takılır, recheck_after saniye sonra denetlenir;
              *  - bağlantı/kimlik hatası: makineye ulaşılamıyor, denetim de ulaşamaz.
@@ -145,8 +147,17 @@ class OsUpdater
 
                 if ($kod === null) {
                     $yeniden = self::SONRA;
-                    $hata .= ' Makinede sürüyor olabilir; '.intdiv((int) config('os_update.recheck_after', 900), 60).' dk sonra yeniden denetlenir.';
+                    $hata .= self::sonraDenetlenir();
                 }
+            } catch (ConnectionLostException) {
+                /*
+                 * Kurulum başlamıştı, bağlantı sürerken koptu (makine
+                 * resetlendi ya da yeniden başladı; 19.11.2026, NS1). Sonuç
+                 * okunamadı ile aynı durum: kurulum setsid ile oturumdan
+                 * ayrıldığı için makinede sürüyor olabilir.
+                 */
+                $hata = 'Kurulum sürerken makineyle bağlantı koptu; ayrıntı makinede '.OsUpdateScripts::GUNLUK.'.'.self::sonraDenetlenir();
+                $yeniden = self::SONRA;
             } catch (RotationException $e) {
                 $hata = $e->getMessage();
                 $yeniden = self::YOK;
@@ -170,6 +181,11 @@ class OsUpdater
                 ->delay(now()->addSeconds((int) config('os_update.recheck_after', 900))),
             self::YOK => null,
         };
+    }
+
+    private static function sonraDenetlenir(): string
+    {
+        return ' Makinede sürüyor olabilir; '.intdiv((int) config('os_update.recheck_after', 900), 60).' dk sonra yeniden denetlenir.';
     }
 
     /**

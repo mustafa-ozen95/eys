@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Rotation\Drivers\Concerns;
 
 use App\Models\Credential;
+use App\Services\Rotation\ConnectionLostException;
 use App\Services\Rotation\Contracts\NeedsMachineAccount;
 use App\Services\Rotation\MachineAccount;
 use App\Services\Rotation\RotationException;
 use App\Services\Rotation\RotationSession;
+use phpseclib3\Exception\ConnectionClosedException;
 use phpseclib3\Net\SSH2;
 use Throwable;
 
@@ -43,7 +45,7 @@ trait ConnectsOverSsh
 
     private function connect(Credential $credential, string $username, string $password): SSH2
     {
-        $ssh = new SSH2($credential->host, $this->connectPort($credential), $this->timeout);
+        $ssh = $this->sshNesnesi($credential);
 
         try {
             $ok = $ssh->login($username, $password);
@@ -56,6 +58,12 @@ trait ConnectsOverSsh
         }
 
         return $ssh;
+    }
+
+    /** Bağlantıyı açan nesne; soket ayarı gereken kullanıcı ezer (bkz. OsUpdateShell). */
+    protected function sshNesnesi(Credential $credential): SSH2
+    {
+        return new SSH2($credential->host, $this->connectPort($credential), $this->timeout);
     }
 
     /**
@@ -112,6 +120,36 @@ trait ConnectsOverSsh
             throw new RotationException($failure.': makineyle bağlantı koptu.');
         }
 
+        /*
+         * Bağlantı KOMUT SÜRERKEN koparsa da aynı hata.
+         *
+         * phpseclib kopuşu kendi ConnectionClosedException'ıyla bildiriyor;
+         * çağıranlar (güncelleme, yeniden başlatma takibi) yalnızca
+         * RotationException tanıyor ve iş yakalanmamış istisnayla düşüyordu
+         * (19.11.2026 01:42, NS1 kurulumda resetlendi). Gerçek sshd ile
+         * üretildi, iki yerde fırlıyor:
+         *  - okuma sürerken makine kapanır ya da resetten döner → read();
+         *  - okuma süresi doldu, kanal kapatılırken makine geri açılmış ve
+         *    eski bağlantıyı reddediyor → disablePTY().
+         * Makine sessizce kaybolup dönmezse ikisi de fırlamaz; okuma süre
+         * dolunca boş döner ve aşağıdaki "tamamlanmadı" hatası verilir.
+         */
+        try {
+            return $this->etkiles($ssh, $command, $failure, $stdin, $prelude, $preludeInput);
+        } catch (ConnectionClosedException $e) {
+            throw new ConnectionLostException($failure.': makineyle bağlantı koptu.', 0, $e);
+        }
+    }
+
+    /** @param  SSH2  $ssh  Tür bildirimi yok: testler SSH2 yerine sahte tutamak verir (bkz. RotationSession::$handle). */
+    private function etkiles(
+        object $ssh,
+        string $command,
+        string $failure,
+        string $stdin,
+        string $prelude,
+        string $preludeInput,
+    ): string {
         /*
          * ÇIKIŞ KODU KOMUTUN KENDİSİNDEN OKUNUR, getExitStatus()'tan DEĞİL.
          *

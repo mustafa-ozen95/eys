@@ -28,6 +28,7 @@ use App\Services\OsUpdate\OsUpdateRound;
 use App\Services\OsUpdate\OsUpdateScripts;
 use App\Services\OsUpdate\OsUpdateShell;
 use App\Services\OsUpdate\OsUpdateTargets;
+use App\Services\Rotation\ConnectionLostException;
 use App\Services\Rotation\RotationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\CallQueuedClosure;
@@ -61,6 +62,9 @@ class OsUpdateTest extends TestCase
 
     /** Doluysa sahte kurulum bağlanamaz (bağlantı/kimlik hatası). */
     public ?string $kurulumBaglantiHatasi = null;
+
+    /** Doğruysa bağlantı kurulum SÜRERKEN kopar (makine resetlendi). */
+    public bool $kurulumKopar = false;
 
     public ?string $yenidenBaslatmaHatasi = null;
 
@@ -107,6 +111,10 @@ class OsUpdateTest extends TestCase
 
         if ($this->kurulumBaglantiHatasi !== null && str_contains($betik, 'setsid')) {
             throw new RotationException($this->kurulumBaglantiHatasi);
+        }
+
+        if ($this->kurulumKopar && str_contains($betik, 'setsid')) {
+            throw new ConnectionLostException('Güncelleme kurulamadı: makineyle bağlantı koptu.');
         }
 
         return str_contains($betik, 'setsid')
@@ -952,6 +960,34 @@ class OsUpdateTest extends TestCase
         $this->assertCount(1, $this->calisan, 'kurulum sürüyor olabilir: hemen bağlanılmaz');
         Queue::assertPushed(CheckOsUpdatesJob::class, fn (CheckOsUpdatesJob $is): bool => $is->uniqueId() === (new CheckOsUpdatesJob($kayit, elle: true))->uniqueId()
             && $is->delay !== null);
+    }
+
+    /**
+     * Kurulum sürerken bağlantı koparsa (makine resetlendi; 19.11.2026, NS1)
+     * iş düşmez: hata ekranda ve işlem kaydında görünür, kurulum setsid ile
+     * makinede sürüyor olabileceği için gecikmeli denetim sıraya girer.
+     */
+    #[Test]
+    public function kurulum_surerken_kopan_baglanti_gecikmeli_yeniden_denetlenir(): void
+    {
+        Queue::fake();
+        [$user, $group] = $this->kurucu();
+        $kayit = $this->makine($group, 'NS1', '10.0.4.5');
+        $this->kurulumKopar = true;
+
+        app(OsUpdater::class)->kur($kayit, OsUpdateScripts::KRITIK, $user, 'Aylık yama');
+
+        $durum = $kayit->osUpdateState()->first();
+        $this->assertSame(OsUpdateState::BASARISIZ, $durum->apply_status);
+        $this->assertStringContainsString('bağlantı koptu', $durum->apply_error);
+        $this->assertStringContainsString('15 dk sonra yeniden denetlenir', $durum->apply_error);
+        $this->assertCount(1, $this->calisan, 'kurulum sürüyor olabilir: hemen bağlanılmaz');
+        Queue::assertPushed(CheckOsUpdatesJob::class, fn (CheckOsUpdatesJob $is): bool => $is->uniqueId() === (new CheckOsUpdatesJob($kayit, elle: true))->uniqueId()
+            && $is->delay !== null);
+
+        $log = ActivityLog::query()->where('action', ActivityAction::OsUpdate->value)->latest('id')->first();
+        $this->assertNotNull($log, 'kopan kurulum işlem kaydına yazılır');
+        $this->assertStringContainsString('bağlantı koptu', (string) $log->summary);
     }
 
     /** Makineye ulaşılamayan kurulumdan sonra denetim de denenmez. */

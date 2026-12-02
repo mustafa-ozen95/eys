@@ -250,8 +250,8 @@ Route::middleware('auth')->group(function (): void {
 
     /*
      * Linux sistem güncellemeleri (apt/dnf). Kayıt kimlikleri gövdede (uuid);
-     * kilit kaydın uuid'siyle. Denetim yalnızca okur, kurulum ve kilit
-     * gerekçe ister (bkz. OsUpdateController).
+     * kilit kaydın uuid'siyle. Denetim ve kurulum gerekçe sormaz; kilit,
+     * hariç tutma ve yeniden başlatma sorar (bkz. OsUpdateController).
      */
     Route::controller(OsUpdateController::class)->prefix('system-updates')->name('os-updates.')->group(function (): void {
         Route::get('/', 'index')->name('index');

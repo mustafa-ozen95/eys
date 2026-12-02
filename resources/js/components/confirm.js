@@ -9,7 +9,7 @@ import { submitForm } from './navigation.js';
  *   data-confirm-title="Kaydı sil"
  *   data-confirm-variant="danger"
  *   data-confirm-verify="kayit-a"   (kullanıcının yazarak doğrulaması istenir)
- *   data-confirm-reasonless      (gerekçe istenmez — yalnızca okuyan işlemler)
+ *   data-confirm-reasonless      (gerekçe istenmez — okuyan işlemler ve sistem güncellemesi)
  *
  * Gerekçe varsayılan olarak ZORUNLUDUR ve forma "reason" alanı olarak
  * eklenir; sunucu tarafında da aranır, yani pencereyi atlamak işe yaramaz.
@@ -41,7 +41,7 @@ function open(trigger) {
     const reasonField = box.querySelector('[data-confirm-reason-field]');
     const reason = box.querySelector('[data-confirm-reason]');
 
-    // Gerekçe yalnızca durumu değiştirmeyen işlemlerde istenmez.
+    // Gerekçe okuyan işlemlerde ve sistem güncellemesinde istenmez.
     const reasonless = trigger.dataset.confirmReasonless !== undefined;
 
     verifyField.hidden = verify === '';

@@ -28,7 +28,7 @@ class OsUpdateLauncher
      * @param  Collection<int, Credential>  $kayitlar
      * @return array{queued: list<int>, skipped: array<string, string>}
      */
-    public function kur(Collection $kayitlar, string $mod, User $user, string $reason): array
+    public function kur(Collection $kayitlar, string $mod, User $user, ?string $reason = null): array
     {
         $sonuc = ['queued' => [], 'skipped' => []];
         $gorulen = [];

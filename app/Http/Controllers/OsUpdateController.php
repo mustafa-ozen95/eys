@@ -77,7 +77,6 @@ class OsUpdateController extends Controller implements HasMiddleware
             $request->credentials(),
             $request->string('mod')->value(),
             $request->user(),
-            $request->string('reason')->value(),
         );
 
         if ($sonuc['queued'] === []) {

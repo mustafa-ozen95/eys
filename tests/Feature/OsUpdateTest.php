@@ -636,21 +636,17 @@ class OsUpdateTest extends TestCase
     }
 
     #[Test]
-    public function secilen_makineler_siraya_alinir_gerekce_zorunlu(): void
+    public function secilen_makineler_gerekcesiz_siraya_alinir(): void
     {
         Queue::fake();
         [$user, $group] = $this->kurucu();
         $bir = $this->makine($group, 'Bir', '10.0.0.1');
         $iki = $this->makine($group, 'Iki', '10.0.0.2');
 
+        /* Güncelleme için gerekçe sorulmaz. */
         $this->actingAs($user)
             ->post(route('os-updates.apply'), ['kayitlar' => [$bir->uuid, $iki->uuid], 'mod' => 'kritik'])
-            ->assertSessionHasErrors('reason');
-
-        Queue::assertNothingPushed();
-
-        $this->actingAs($user)
-            ->post(route('os-updates.apply'), ['kayitlar' => [$bir->uuid, $iki->uuid], 'mod' => 'kritik', 'reason' => 'Aylık yama'])
+            ->assertSessionHasNoErrors()
             ->assertSessionHas('status', fn (string $m): bool => str_contains($m, '2 makineye'));
 
         Queue::assertPushed(ApplyOsUpdatesJob::class, 2);

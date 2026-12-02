@@ -56,7 +56,7 @@
                 <x-ui.hint baslik="Bu ekran ne yapıyor?">
                     SSH ya da RDP ile kayıtlı Linux makineler (işletim sistemi belirtilmemiş
                     SSH kayıtları dahil); bağlantı SSH ile yapılır. Denetim yalnızca okur;
-                    kurulum gerekçe ister, kilitli makineye hiçbir yoldan kurulum yapılmaz.
+                    kilitli makineye hiçbir yoldan kurulum yapılmaz.
                     {{ $checkText }}.
                 </x-ui.hint>
 
@@ -109,7 +109,8 @@
                               data-bulk-confirm-one="{name} makinesine sistem güncellemesi KURULACAK. Yeniden başlatma yapılmaz."
                               data-bulk-confirm-many="Seçili {n} makineye sistem güncellemesi KURULACAK. Yeniden başlatma yapılmaz."
                               data-confirm-title="Sistem güncellemesi kur"
-                              data-confirm-variant="danger">
+                              data-confirm-variant="danger"
+                              data-confirm-reasonless>
                             @csrf
 
                             <label @class(['bulk__all', 'bulk__all--empty' => $selectable === 0])>

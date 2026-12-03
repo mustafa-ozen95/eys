@@ -600,6 +600,7 @@ final class InterfaceSession
     {
         Cache::put($this->anahtar($kayit['token']), $kayit, $this->omur());
         Cache::put($this->kullaniciAnahtari((int) $kayit['user_id'], (string) $kayit['hedef']), $kayit['token'], $this->omur());
+        $this->portuTazele($kayit);
 
         $kisit = 'eys:interface-session-limit:'.$kayit['token'];
 
@@ -613,6 +614,35 @@ final class InterfaceSession
             ->where('token', $kayit['token'])
             ->whereNull('closed_at')
             ->update(['last_seen_at' => now()]);
+    }
+
+    /**
+     * PORT KAYDI DA OTURUMLA BİRLİKTE YAŞAR.
+     *
+     * Tazelenmezse açılıştan on dakika sonra düşüyordu; oturum hâlâ
+     * kullanılırken port boş görünüyor ve sonra açılan BAŞKA birinin
+     * oturumuna veriliyordu. Bekçi o portta yeni sahibi görüp ilk kullanıcıyı
+     * reddediyordu ("biri girince diğeri atılıyor").
+     *
+     * Port bu arada başkasına geçtiyse geri alınmaz: add() yalnız boşsa yazar.
+     */
+    private function portuTazele(array $kayit): void
+    {
+        $port = (int) ($kayit['port'] ?? 0);
+
+        if ($port <= 0) {
+            return;
+        }
+
+        $anahtar = $this->portAnahtari($port);
+
+        if (Cache::get($anahtar) === $kayit['token']) {
+            Cache::put($anahtar, $kayit['token'], $this->omur());
+
+            return;
+        }
+
+        Cache::add($anahtar, $kayit['token'], $this->omur());
     }
 
     /**
@@ -684,7 +714,8 @@ final class InterfaceSession
              */
             $port = (int) ($kayit['port'] ?? 0);
 
-            if ($port > 0) {
+            /* Yalnız KENDİ portunu bırakır; port başkasına geçtiyse dokunmaz. */
+            if ($port > 0 && Cache::get($this->portAnahtari($port)) === $token) {
                 Cache::forget($this->portAnahtari($port));
             }
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Enums\AccessType;
+use App\Models\ConsoleSession;
 use App\Models\Credential;
 use App\Models\User;
 use App\Services\DeviceInterface\InterfaceSession;
@@ -211,6 +212,45 @@ final class InterfacePortTest extends TestCase
             ->get($adres)
             ->assertNoContent()
             ->assertHeader('X-Eys-Target', '10.0.0.1:8443');
+    }
+
+    /**
+     * YAŞAYAN OTURUMUN PORTU BAŞKASINA VERİLMEZ.
+     *
+     * Port kaydı açılışta ömürle (10 dk) yazılıyor ama canlandırmada
+     * tazelenmiyordu. Oturum kullanılırken port kaydı düşüyor, sonra açılan
+     * başka birinin oturumu AYNI portu alıyordu. Bekçi o portta yeni sahibi
+     * görüp ilk kullanıcıyı reddediyordu: "biri girince diğeri atılıyor".
+     */
+    #[Test]
+    public function yasayan_oturumun_portu_baskasina_verilmez(): void
+    {
+        config(['remote.interface.port_end' => 9450]);
+
+        $ilk = User::factory()->admin()->create();
+        $ikinci = User::factory()->admin()->create();
+        $oturumlar = app(InterfaceSession::class);
+
+        $oturum = $oturumlar->ac($this->plesk('10.0.0.1'), $ilk->id);
+        $this->assertSame(9450, (int) $oturumlar->bul($oturum['token'])['port']);
+
+        /* İlk kullanıcı ekranda çalışıyor: istekler oturumu canlı tutuyor. */
+        foreach (range(1, 4) as $_) {
+            $this->travel(5)->minutes();
+            $oturumlar->canlandir($oturumlar->bul($oturum['token']));
+        }
+
+        $yeni = $oturumlar->ac($this->plesk('10.0.0.1'), $ikinci->id);
+        $this->assertSame(0, (int) $oturumlar->bul($yeni['token'])['port'], 'Dolu port ikinci kişiye verildi.');
+
+        $this->withCookies([InterfaceSession::COOKIE => $oturum['token']])
+            ->withHeader('X-Original-Uri', '/admin/home')
+            ->get('http://eys.ornek.test:9450'.route('ajax.interface.guard', [], false))
+            ->assertNoContent();
+
+        /* İkincinin kapanışı birincinin portunu havuza geri vermemeli. */
+        $oturumlar->kapat(ConsoleSession::query()->where('token', $yeni['token'])->firstOrFail(), 'kullanici');
+        $this->assertSame($oturum['token'], $oturumlar->portIcin(9450)['token'] ?? null);
     }
 
     /**
